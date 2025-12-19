@@ -1,214 +1,233 @@
-AGENTS.md: The README for AI Coding Agents
+# AGENTS.md in Practice  
+A practical guide to documenting how AI coding agents should work in your repository
 
-AI coding agents are moving from novelty to default. They can draft features, refactor, fix bugs, and open pull requests with minimal prompting. The upside is obvious: speed and leverage. The downside is also obvious: they guess.
+## Why this exists  
+Most teams already maintain a `README.md`. It orients humans: what the repo is, how to run it, and how to contribute.
 
-When an agent guesses, it burns time in the same places humans do when they are new to a codebase, except it can do it faster and at scale. Wrong package. Wrong install command. Wrong test target. “Fixed” something that broke conventions. Opened a PR that looks plausible but fails CI.
+As AI coding agents become common, teams need the same kind of orientation for non-human contributors. `AGENTS.md` is a lightweight, repo-local instruction file that tells AI coding agents how to operate in your project without guessing.
 
-That is the gap AGENTS.md is designed to close.
+A good mental model:
 
-If README.md is the welcome sign for humans, AGENTS.md is the welcome sign for AI coding agents.
+- `README.md` answers: What is this project and how do I get started?
+- `AGENTS.md` answers: How should an agent make changes here safely and correctly?
 
-The README analogy that makes it click
+This distinction matters because agents tend to fail in predictable ways:
+- They run the wrong command in a monorepo and validate the wrong package  
+- They skip important checks that CI will enforce anyway  
+- They change files with hidden coupling, then break builds downstream  
+- They open PRs that do not match your team conventions
 
-Most teams already understand why README.md exists:
-	•	What is this project
-	•	How do I run it
-	•	Where do I start
-	•	What are the rules of the road
+`AGENTS.md` turns tribal knowledge into explicit, repeatable instructions.
 
-That is what a new human needs to stop guessing and start contributing.
+## What an “agent” means in this context  
+An AI coding agent is a tool that can read and modify code, run commands, and open pull requests. It might be integrated into an IDE, a CLI, or a hosted workflow. The point is consistent: it produces code changes, so it needs consistent operating instructions.
 
-An AI coding agent has the same need, but it cares less about mission statements and more about executable reality:
-	•	Which package do I change
-	•	Which install command actually works here
-	•	Which test and lint commands are expected
-	•	What will CI run
-	•	What PR format is required
-	•	What areas are off-limits
+## What belongs in AGENTS.md  
+`AGENTS.md` should be short, operational, and testable. Prefer instructions that can be executed or checked, not vague advice.
 
-So the clean mental model is:
-	•	README.md explains the project to humans
-	•	AGENTS.md explains the workflow to agents
+Good content types:
+- Navigation shortcuts for monorepos  
+- Correct dependency install commands  
+- The exact lint, test, and typecheck commands CI expects  
+- How to scope changes to one package or module  
+- PR title conventions and required pre-commit steps  
+- “Do not touch” boundaries, if they exist  
+- Pointers to deeper docs, like `.github/workflows`, `CONTRIBUTING.md`, architecture docs
 
-Both reduce friction. Both prevent expensive misunderstandings. They just target different readers.
+Avoid:
+- Long narrative history  
+- Full onboarding guides for humans  
+- Philosophy or non-actionable guidance  
+- Instructions that are rarely true, like “run all tests always” in huge repos
 
-What goes wrong without AGENTS.md
+## Where to place it  
+Common patterns:
+- Repo root `AGENTS.md` for default rules  
+- Additional `AGENTS.md` files inside packages for monorepos  
+- A “nearest file wins” approach so package-level rules override global rules in that area
 
-Even strong agents are limited by context. If the repo does not tell them how it works, they infer.
+If you adopt package-level files, make sure the root `AGENTS.md` explicitly explains precedence so humans and agents do not disagree about which instructions apply.
 
-Common failure modes:
-	1.	They run the wrong commands.
-They try npm install in a pnpm repo, or they run a root test command that does not include package scoped checks.
-	2.	They pick the wrong place to edit.
-In monorepos, “the code” is rarely in one place. Agents may modify a shared library when the intent was to change a single package.
-	3.	They waste cycles exploring.
-Humans will ask someone. Agents will scan. That is time, tokens, and sometimes confusion.
-	4.	They create PRs that do not match your standards.
-Title formats, lint requirements, test expectations, and “add tests when changing code” are not universal defaults.
+## A worked example for a JavaScript monorepo  
+Below is an example structure, based on a `pnpm` plus Turborepo setup. This is the kind of detail that prevents agents from thrashing.
 
-AGENTS.md is the lowest-friction way to codify these expectations in one file.
+### Dev environment tips  
+- Use Turborepo discovery rather than scanning folders
+- Install dependencies with filters so tooling resolves in the right workspace context
+- Use a known-good scaffolding command for new packages
 
-What AGENTS.md is, and what it is not
+~~~bash
+pnpm dlx turbo run where <project_name>
+pnpm install --filter <project_name>
+pnpm create vite@latest <project_name> -- --template react-ts
+~~~
 
-AGENTS.md is a Markdown file in your repo that gives AI coding agents instructions for working effectively in that repo.
+### Testing and validation  
+Your goal is to give agents one reliable path to green CI:
+- Where to find CI definitions  
+- How to run the same checks locally  
+- How to narrow to a single package  
+- How to isolate a single test when debugging
 
-It is not a replacement for:
-	•	README.md (project overview, onboarding)
-	•	CONTRIBUTING.md (human contribution process, philosophy, broader policies)
-	•	Architecture docs (design rationale, decision records)
+~~~bash
+# find CI expectations
+ls .github/workflows
 
-Instead, it complements them by being:
-	•	Short
-	•	Actionable
-	•	Command-focused
-	•	Opinionated about what must pass before a PR is ready
+# run every check defined for a specific package
+pnpm turbo run test --filter <project_name>
 
-A helpful rule: if a sentence could be turned into a terminal command or a validation step, it belongs in AGENTS.md.
+# from the package root, run the default test script
+pnpm test
 
-What a good AGENTS.md contains
+# run a targeted Vitest test by name
+pnpm vitest run -t "<test name>"
 
-A solid AGENTS.md usually answers these questions:
+# run lint and type checks for a package
+pnpm lint --filter <project_name>
+~~~
 
-1) How do I navigate the repo quickly
+### PR instructions  
+A small amount of process reduces PR churn:
+- Title format and scope conventions  
+- Minimum local checks before committing  
+- Expectations about tests when code changes
 
-Especially in monorepos, include shortcuts to locate the relevant package or app.
+Example rules:
+- Title format: `[<project_name>] <Title>`
+- Before committing: run `pnpm lint` and `pnpm test`
+- Add or update tests for changed behavior, even if not requested
 
-2) How do I install dependencies correctly
+## Turning AGENTS.md into an operating contract  
+You get the best results when `AGENTS.md` makes implicit expectations explicit.
 
-Agents frequently choose the wrong installation strategy, particularly with workspaces, filters, and lockfiles.
+### Make “definition of done” concrete  
+Prefer this:
+- “Run `pnpm turbo run test --filter <project_name>` and fix failures until green”
 
-3) How do I run the same checks CI will run
+Over this:
+- “Make sure tests pass”
 
-This is the single highest ROI section. List the commands, and make it clear what must be green before opening a PR.
+Agents follow concrete instructions. Humans appreciate them too.
 
-4) What are the PR rules
+### State scope boundaries  
+If an agent should avoid broad refactors, say so. Examples:
+- “Do not reformat unrelated files”  
+- “Do not upgrade dependencies unless requested”  
+- “Avoid cross-package refactors unless the change requires it”  
+- “Limit changes to the package under `<project_name>` unless tests fail outside it”
 
-Title format, scope conventions, and required local checks before commit are easy to forget and expensive to enforce later.
+These guardrails are often the difference between a useful PR and a disruptive one.
 
-5) What guardrails matter most
+### Call out high-risk areas  
+If there are directories with security or compliance constraints, mark them clearly. Examples:
+- “Do not modify authentication flows without explicit approval”  
+- “Do not change database migrations without coordination”  
+- “Do not touch production configuration files”  
 
-This can include “add or update tests” and “do not make sweeping refactors unless asked”.
+If you have formal policies, link to them and keep `AGENTS.md` short.
 
-A concrete example
+## Recommended template  
+You can use this as a starting point and tailor it to your repository.
 
-Here is an example AGENTS.md for a React and Vite monorepo using pnpm and turbo. It is intentionally executable.
-
+~~~markdown
 # AGENTS.md
 
-## Dev environment tips
-- Use `pnpm dlx turbo run where <project_name>` to jump to a package instead of scanning with `ls`.
-- Run `pnpm install --filter <project_name>` to add the package to your workspace so Vite, ESLint, and TypeScript can see it.
-- Use `pnpm create vite@latest <project_name> -- --template react-ts` to spin up a new React + Vite package with TypeScript checks ready.
-- Check the name field inside each package's package.json to confirm the right name. Skip the top-level one.
+## Scope and precedence
+- This file applies to the entire repository unless a closer AGENTS.md exists in a subdirectory.
+- If multiple files apply, the closest file to the working directory takes precedence.
 
-## Testing instructions
-- Find the CI plan in the `.github/workflows` folder.
-- Run `pnpm turbo run test --filter <project_name>` to run every check defined for that package.
-- From the package root you can just call `pnpm test`. The commit should pass all tests before you merge.
-- To focus on one step, add the Vitest pattern: `pnpm vitest run -t "<test name>"`.
-- Fix any test or type errors until the whole suite is green.
-- After moving files or changing imports, run `pnpm lint --filter <project_name>` to be sure ESLint and TypeScript rules still pass.
-- Add or update tests for the code you change, even if nobody asked.
+## How to navigate the repo
+- <How to locate packages, services, modules>
+- <Any repo-specific shortcuts>
 
-## PR instructions
-- Title format: [<project_name>] <Title>
-- Always run `pnpm lint` and `pnpm test` before committing.
+## Setup and install
+- <Preferred package manager>
+- <Workspace install patterns>
+- <Environment setup constraints>
 
-Why this works:
-	•	It reduces repo exploration.
-	•	It encodes the real workflow, not an aspirational one.
-	•	It makes quality expectations explicit.
+## Build, test, lint, typecheck
+- CI is defined in: <path>
+- Required checks before PR:
+  - <lint command>
+  - <test command>
+  - <typecheck command>
+- How to run checks for a single module:
+  - <filtered commands>
 
-Monorepos: global vs local AGENTS.md
+## Change guidelines
+- Prefer small, scoped PRs
+- Avoid formatting unrelated files
+- Avoid dependency upgrades unless requested
+- Add or update tests when behavior changes
 
-Monorepos are where agents most need help, and where AGENTS.md can be most effective.
+## PR conventions
+- Title format: <format>
+- PR description should include:
+  - What changed
+  - Why it changed
+  - How it was validated
+~~~
 
-A pattern that works well:
-	•	Put a root AGENTS.md with global rules, shared tooling, and cross-cutting constraints.
-	•	Put smaller AGENTS.md files inside packages that have unique commands, test entry points, or conventions.
+## Integration patterns that increase reliability  
+`AGENTS.md` works best when it aligns with the same sources of truth your team already uses.
 
-Your goal is that an agent working inside packages/foo does not need to guess how foo differs from bar.
+### Align with CI  
+If your repo has CI workflows, point the agent to them and mirror key commands. A simple rule:
+- If CI runs it, list how to run it
 
-If you do this, keep the package-level file short and refer back to root rules rather than duplicating them.
+This reduces “works on my machine” differences between agent and CI.
 
-Writing AGENTS.md that agents actually follow
+### Encourage agents to report validation  
+A practical convention is to ask agents to include the commands they ran in the PR description. Example:
+- “Validation: `pnpm lint --filter foo` and `pnpm turbo run test --filter foo`”
 
-Agents behave better when instructions are:
-	1.	Specific
-“Run tests” is vague. “Run pnpm turbo run test --filter <project_name>” is executable.
-	2.	Ordered by workflow
-Navigation, install, run checks, open PR.
-	3.	Clear about must vs should
-Use direct language for non-negotiables like “must pass CI” or “always run lint and tests before committing”.
-	4.	Minimal
-Do not turn it into a second contributing guide. Agents need the shortest path to correct behavior.
-	5.	Updated when CI changes
-The fastest way to make the file useless is to let it drift from reality.
+This helps reviewers quickly judge quality, even if they do not trust the agent.
 
-Guardrails: preventing “helpful” damage
+### Use package-level AGENTS.md for monorepos  
+For monorepos, package-level files are often the highest leverage:
+- Root file: global rules and shared tooling  
+- Package file: package-specific commands, owners, known pitfalls
 
-The best use of AGENTS.md is not only speed. It is also control.
+This keeps instructions accurate and avoids one giant doc that goes stale.
 
-Add guardrails where your team has the highest risk:
-	•	“Do not refactor unrelated files”
-	•	“Avoid broad formatting changes”
-	•	“No dependency upgrades unless asked”
-	•	“Do not change public APIs without updating docs and tests”
-	•	“Prefer small PRs”
+## Common anti-patterns  
+### Overloading it with human onboarding  
+If a section is primarily for humans, move it to `README.md` or `CONTRIBUTING.md` and link to it.
 
-These are simple sentences that prevent hours of review churn.
+### Vague quality statements  
+“Keep code clean” is not actionable. Replace it with specific patterns:
+- “Run lint and tests”  
+- “Do not change public API without updating docs”  
+- “Add tests for new behavior”  
 
-How to roll it out without a big process change
+### Commands that do not work everywhere  
+Agents will try what you write. If a command is conditional, say when it applies:
+- “If you changed TypeScript types, run …”  
+- “If you changed API schema, run …”  
 
-A lightweight rollout plan:
-	1.	Start with a 30 minute draft focused on commands and PR rules.
-	2.	Use it with one agent-assisted task and watch where it still guesses.
-	3.	Add one or two lines that would have prevented the guess.
-	4.	Repeat for 2 to 3 tasks.
-	5.	Share it with the team as the place to put “agent friction” fixes.
+## Rollout checklist  
+If you are introducing `AGENTS.md` to an existing repo, this sequence usually works well:
 
-The file becomes a living “tribal knowledge capture” tool, but in a format that is directly useful to automation.
+1. Write the minimal version that covers navigation, install, and CI parity  
+2. Run an agent against a small change and observe failure points  
+3. Add only the missing instructions that would have prevented the failure  
+4. Add package-level files where teams have different workflows  
+5. Periodically prune it so it stays short and trustworthy
 
-A simple template you can copy
+A short, correct `AGENTS.md` beats a comprehensive, outdated one.
 
-# AGENTS.md
+## FAQ  
+### Is AGENTS.md a replacement for README.md?  
+No. `README.md` explains the project. `AGENTS.md` explains how an automated contributor should operate.
 
-## Repository map
-- <Where the main code lives>
-- <How to find the right package or module>
+### Should it be machine-parseable?  
+It can be, but it does not have to be. Clarity and correctness matter more than formal schema. If you want structure, use headings and bullet lists consistently.
 
-## Setup
-- Install: `<command>`
-- Env vars: `<where they are documented>`
-- Common pitfalls: `<one or two bullets>`
+### What if our workflow changes frequently?  
+Keep `AGENTS.md` focused on stable commands and link to the real sources of truth, like CI workflows. Update it when you notice repeated agent failures.
 
-## Development workflow
-- Run tests: `<command>`
-- Run lint: `<command>`
-- Typecheck or build: `<command>`
-- CI reference: `<path to workflows>`
+### What if we do not use AI agents?  
+It can still help. The content is often the same advice you give a new engineer, just written as explicit operational steps.
 
-## PR rules
-- Title format: `<format>`
-- Required checks before commit: `<commands>`
-- Testing expectations: `<add or update tests>`
-
-## Guardrails
-- Avoid: `<sweeping refactors, dependency bumps, mass formatting>`
-- Do not touch: `<paths or files>`
-
-The payoff
-
-When AGENTS.md is good, you see it quickly:
-	•	Higher CI pass rate on agent-authored PRs
-	•	Less back-and-forth in code review
-	•	Faster onboarding for new engineers who also benefit from “run this, not that”
-	•	More predictable outcomes when you delegate work to an agent
-
-Just like a good README.md, the goal is not documentation for its own sake. The goal is fewer wrong turns.
-
-Q1: What is the single most expensive “guess” an agent makes in your repo today, wrong commands, wrong location, or wrong scope?
-Q2: Which guardrail would save you the most review time: banning sweeping refactors, banning dependency bumps, or enforcing smaller PRs?
-Q3: If your CI pipeline changed tomorrow, what is the minimum set of commands you would want an agent to run locally before opening a PR?
-Q4: Where should truth live when there is a conflict: AGENTS.md, CONTRIBUTING.md, or the CI workflow itself?
-Q5: What would you track to prove impact, CI pass rate, review iterations, time to merge, or regressions post-merge?
+## Closing  
+If you already maintain a `README.md` for humans, `AGENTS.md` is the next small investment that reduces friction when AI tools participate in your development workflow.
